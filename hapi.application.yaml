@@ -6,6 +6,8 @@ server:
   # servlet:
   #   context-path: /example/path
   port: 8080
+  # Detrás de nginx: confiar en los headers X-Forwarded-* para esquema/host/puerto
+  forward-headers-strategy: native
   tomcat:
     # allow | as a separator in URLs
     relaxed-query-chars: "|"
@@ -151,8 +153,10 @@ hapi:
     # -------------------------------------------------------------------------------
     openapi_enabled: true                       # Swagger UI at /fhir/swagger-ui/index.html; API docs at /fhir/api-docs
     fhir_version: R4                            # DSTU2 | DSTU3 | R4 | R5
-    # use_apache_address_strategy: false
-    # use_apache_address_strategy_https: false
+    # Detrás de nginx: HAPI arma las URLs base (fullUrl, paginación, Location, etc.)
+    # a partir de X-Forwarded-Host / X-Forwarded-Proto enviados por el proxy.
+    use_apache_address_strategy: true
+    use_apache_address_strategy_https: false
     # custom_content_path: ./custom               # folder name must be 'custom'
     # app_content_path: ./configs/app            # served under /web/app
     # server_address: https://fhirserver.hl7chile.cl/fhir
