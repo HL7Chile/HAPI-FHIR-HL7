@@ -4,21 +4,39 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: IPS-HL7Chile
-    restart: on-failure
+    # unless-stopped: Docker vuelve a levantar el contenedor si se cae o si se reinicia
+    # el host/daemon, salvo que se haya detenido a mano (docker compose stop/down).
+    restart: unless-stopped
     environment:
       TZ: "America/Santiago"
-    ports:
-      - "8080:8080"
+    # Ya no se publica 8080 hacia el host: el acceso es a través de nginx (puerto 80).
+    expose:
+      - "8080"
     configs:
       - source: hapi
         target: /app/config/application.yaml
     depends_on:
-      - postgres-ips-hl7
+      postgres-ips-hl7:
+        condition: service_healthy
+        restart: true
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: IPS-HL7Chile-nginx
+    restart: unless-stopped
+    environment:
+      TZ: "America/Santiago"
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - repo_ips_hl7
 
   postgres-ips-hl7:
     image: postgres:14-alpine
     container_name: IPS-HL7Chile-postgres
-    restart: always
+    restart: unless-stopped
     environment:
       POSTGRES_DB: "hapi"
       POSTGRES_USER: "admin"
@@ -27,6 +45,12 @@ services:
       TZ: "America/Santiago"
     volumes:
       - hapi-fhir-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d hapi"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
   
 
 volumes:
