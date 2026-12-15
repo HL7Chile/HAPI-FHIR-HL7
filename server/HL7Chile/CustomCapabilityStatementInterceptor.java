@@ -133,7 +133,7 @@ public class CustomCapabilityStatementInterceptor extends InterceptorAdapter {
         cs.setId("rayen.server");
         cs.setName("Servidor Rayen y HL7 Chile");
         cs.setVersion("1.0");
-        cs.setPublisher("HL7 Chile");
+        cs.setPublisher("Rayen Salud");
         cs.setFormat(codeTypes);
         cs.setImplementationGuide(canonicalTypes);
         cs.getImplementation().setDescription("Servidor FHIR conforme a la Guía Cl Core de HL7 Chile y Resumen Clínico de Chile");
