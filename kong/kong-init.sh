@@ -15,6 +15,9 @@ put() { # put <ruta> <datos...>
   echo "OK  PUT ${path}"
 }
 
+# Todas las rutas usan preserve_host=true: sin eso Kong manda Host: repo_ips_hl7:8080
+# y Tomcat (HAPI) responde 400 porque no acepta '_' en el nombre de host.
+
 # 1) Servicio que apunta a HAPI FHIR
 put /services/hapi-fhir \
   --data "url=${UPSTREAM}" \
@@ -35,7 +38,8 @@ put /routes/hapi-protegido/plugins/00000000-0000-4000-8000-000000000001 \
 # 3) Ruta pública: /actuator/_health -> /actuator/health de HAPI (sin auth)
 put /services/hapi-fhir/routes/hapi-health \
   --data "paths[]=~/actuator/_health$" \
-  --data "strip_path=false"
+  --data "strip_path=false" \
+  --data "preserve_host=true"
 
 put /routes/hapi-health/plugins/00000000-0000-4000-8000-000000000002 \
   --data "name=request-transformer" \
@@ -44,6 +48,7 @@ put /routes/hapi-health/plugins/00000000-0000-4000-8000-000000000002 \
 # 4) Ruta pública: /actuator/health (y /liveness, /readiness) tal cual (sin auth)
 put /services/hapi-fhir/routes/hapi-health-nativo \
   --data "paths[]=~/actuator/health(/(liveness|readiness))?$" \
-  --data "strip_path=false"
+  --data "strip_path=false" \
+  --data "preserve_host=true"
 
 echo "Kong configurado."
