@@ -125,7 +125,8 @@ services:
   kong-init:
     image: curlimages/curl:8.11.1
     container_name: IPS-HL7Chile-kong-init
-    entrypoint: ["/bin/sh", "/kong-init.sh"]
+    # tr quita posibles CRLF si el repo se clonó en Windows
+    entrypoint: ["/bin/sh", "-c", "tr -d '\\r' < /kong-init.sh | sh"]
     environment:
       KONG_ADMIN_URL: "http://kong:8001"
       HAPI_UPSTREAM_URL: "http://repo_ips_hl7:8080"

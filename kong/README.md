@@ -27,7 +27,18 @@ La contraseña de la base de Kong se puede cambiar con la variable `KONG_PG_PASS
 
 ## Usuarios
 
-Desde el host donde corre el compose:
+Desde el host donde corre el compose. En Windows Server (PowerShell):
+
+```powershell
+.\kong\kong-users.ps1 add <usuario> <password>      # crear
+.\kong\kong-users.ps1 passwd <usuario> <password>   # cambiar contraseña
+.\kong\kong-users.ps1 list                          # listar
+.\kong\kong-users.ps1 delete <usuario>              # eliminar
+```
+
+Si la política de ejecución bloquea el script: `powershell -ExecutionPolicy Bypass -File .\kong\kong-users.ps1 list`.
+
+En Linux/macOS (o Git Bash):
 
 ```sh
 ./kong/kong-users.sh add <usuario> <password>      # crear
@@ -39,6 +50,8 @@ Desde el host donde corre el compose:
 Los cambios aplican al instante, sin reiniciar nada.
 
 ## Probar
+
+En PowerShell usar `curl.exe` (no el alias `curl`).
 
 ```sh
 curl -i http://localhost/actuator/_health                    # 200 sin credenciales
