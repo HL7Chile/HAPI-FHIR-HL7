@@ -130,15 +130,15 @@ public class CustomCapabilityStatementInterceptor extends InterceptorAdapter {
         // cs.getRest().forEach(rest -> rest.setResource(new ArrayList<>(filteredResources)));
 
         // Customize the CapabilityStatement as desired
-        cs.setId("hl7.fhir.chile.server");
-        cs.setName("Servidor de HL7 Chile");
+        cs.setId("rayen.server");
+        cs.setName("Servidor Rayen y HL7 Chile");
         cs.setVersion("1.0");
         cs.setPublisher("HL7 Chile");
         cs.setFormat(codeTypes);
         cs.setImplementationGuide(canonicalTypes);
         cs.getImplementation().setDescription("Servidor FHIR conforme a la Guía Cl Core de HL7 Chile y Resumen Clínico de Chile");
-        cs.getSoftware().setName("Servidor de HL7 Chile")
+        cs.getSoftware().setName("Servidor de Rayen Salud")
                 .setVersion("1.0")
-                .setReleaseDateElement(new DateTimeType("2025-11-14"));
+                .setReleaseDateElement(new DateTimeType("2026-12-15"));
     }
 }
