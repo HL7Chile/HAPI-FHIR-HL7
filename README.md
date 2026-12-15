@@ -55,6 +55,8 @@ cliente ──► nginx (puerto 80) ──► Kong (basic auth) ──► HAPI F
    - `kong-migrations`: prepara la base de datos de Kong.
    - `kong-init`: crea en Kong el servicio, las rutas y los plugins (`kong/kong-init.sh`). Se puede volver a ejecutar sin problema.
 
+   Además, queda corriendo `watchdog`, que reinicia los contenedores que se cuelguen (ver *Recuperación automática*).
+
 4. Revisar que todo esté arriba:
 
    ```powershell
@@ -117,7 +119,58 @@ Desde un navegador, al abrir `http://<servidor>/` aparece la ventana de usuario 
 
 > No uses `docker compose down -v`: borra los volúmenes, es decir, los datos FHIR y los usuarios de Kong.
 
-Los contenedores usan `restart: unless-stopped`, así que vuelven a levantar solos si se caen o si se reinicia el servidor. Para eso, Docker tiene que arrancar con Windows.
+## Recuperación automática
+
+| Situación | Qué pasa |
+|-----------|----------|
+| Un contenedor se cae (error, falta de memoria, etc.) | Docker lo reinicia solo (`restart: unless-stopped`). |
+| nginx o Kong quedan colgados (healthcheck "unhealthy") | El contenedor `watchdog` los reinicia. |
+| HAPI queda colgado (no responde `/actuator/health`) | `watchdog` lo revisa cada 30 s y lo reinicia después de 3 fallas seguidas. No lo revisa durante los primeros 5 minutos después de arrancar, mientras carga las guías. |
+| Se cae Postgres | Docker lo reinicia. Si después HAPI no se recupera solo, `watchdog` lo reinicia. |
+| Se reinicia Windows Server | Los contenedores vuelven solos **si Docker arranca con Windows** (ver abajo). |
+
+La imagen de HAPI es *distroless*: no trae `curl` ni `wget`, así que no puede tener healthcheck propio. Por eso lo revisa `watchdog` desde afuera (`watchdog/watchdog.sh`). Los tiempos se ajustan en las variables del servicio `watchdog` en `compose.yaml`. Para ver qué ha reiniciado:
+
+```powershell
+docker compose logs watchdog
+```
+
+`watchdog` usa el socket de Docker (`/var/run/docker.sock`) para poder reiniciar contenedores. Funciona igual con Docker Desktop y con Docker Engine usando contenedores Linux.
+
+### Que Docker arranque con Windows
+
+Primero revisa qué Docker hay instalado:
+
+```powershell
+Get-Service docker, com.docker.service -ErrorAction SilentlyContinue
+```
+
+**Docker Engine (servicio `docker`)**: basta con dejar el servicio en inicio automático. No hace falta iniciar sesión.
+
+```powershell
+Set-Service docker -StartupType Automatic
+Start-Service docker
+```
+
+**Docker Desktop**: Docker Desktop arranca solo cuando un usuario inicia sesión. Para que funcione después de un reinicio sin nadie conectado:
+
+1. En Docker Desktop, en *Settings → General*, activar **Start Docker Desktop when you sign in to your computer**.
+2. Configurar el inicio de sesión automático del usuario que usa Docker, por ejemplo con [Sysinternals Autologon](https://learn.microsoft.com/sysinternals/downloads/autologon).
+3. Bloquear la pantalla después del inicio automático, por seguridad: con una tarea programada al iniciar sesión que ejecute `rundll32.exe user32.dll,LockWorkStation`.
+
+Si no se puede habilitar el inicio de sesión automático, conviene usar Docker Engine como servicio en vez de Docker Desktop.
+
+**Docker Engine dentro de WSL2** (sin Docker Desktop): crea una tarea programada que, al iniciar el sistema, ejecute `wsl.exe -d <distro> -u root -- service docker start`. Por ejemplo, desde PowerShell como administrador:
+
+```powershell
+$a = New-ScheduledTaskAction -Execute "wsl.exe" -Argument "-d Ubuntu -u root -- service docker start"
+$t = New-ScheduledTaskTrigger -AtStartup
+Register-ScheduledTask -TaskName "Docker WSL" -Action $a -Trigger $t -User "<usuario>" -Password "<clave>" -RunLevel Highest
+```
+
+(El servicio `docker` nativo de Windows Server solo corre contenedores Windows, así que no sirve para este stack, que usa imágenes Linux.)
+
+Para comprobarlo, reinicia el servidor y, después de unos 5 minutos, ejecuta `curl.exe -i http://localhost/actuator/_health`.
 
 ## Configuración
 
@@ -128,6 +181,7 @@ Los contenedores usan `restart: unless-stopped`, así que vuelven a levantar sol
 | `nginx/default.conf` | Reverse proxy (tamaño máximo de request, timeouts, headers) |
 | `kong/kong-init.sh` | Rutas y plugins de Kong (qué rutas son públicas) |
 | `kong/kong-users.ps1`, `kong/kong-users.sh` | Administración de usuarios |
+| `watchdog/watchdog.sh` | Reinicio de contenedores colgados |
 
 Para agregar otra ruta pública, copia el bloque `hapi-health-nativo` de `kong/kong-init.sh` con otro nombre y otro path, y ejecuta `docker compose up kong-init`.
 
