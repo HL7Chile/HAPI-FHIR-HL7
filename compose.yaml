@@ -7,8 +7,9 @@ services:
     restart: on-failure
     environment:
       TZ: "America/Santiago"
-    ports:
-      - "8080:8080"
+    # HAPI ya no se publica directo al host: todo el tráfico entra por Kong.
+    expose:
+      - "8080"
     configs:
       - source: hapi
         target: /app/config/application.yaml
@@ -27,12 +28,90 @@ services:
       TZ: "America/Santiago"
     volumes:
       - hapi-fhir-postgres:/var/lib/postgresql/data
-  
+
+  # ---------------------------------------------------------------------------
+  # Kong API Gateway: basic auth delante de HAPI FHIR
+  # ---------------------------------------------------------------------------
+  kong-db:
+    image: postgres:14-alpine
+    container_name: IPS-HL7Chile-kong-db
+    restart: always
+    environment:
+      POSTGRES_DB: "kong"
+      POSTGRES_USER: "kong"
+      POSTGRES_PASSWORD: "${KONG_PG_PASSWORD:-kong}"
+      TZ: "America/Santiago"
+    volumes:
+      - kong-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "kong", "-d", "kong"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  kong-migrations:
+    image: kong:3.9
+    container_name: IPS-HL7Chile-kong-migrations
+    command: sh -c "kong migrations bootstrap && kong migrations up && kong migrations finish"
+    environment: &kong-env
+      KONG_DATABASE: postgres
+      KONG_PG_HOST: kong-db
+      KONG_PG_DATABASE: kong
+      KONG_PG_USER: kong
+      KONG_PG_PASSWORD: "${KONG_PG_PASSWORD:-kong}"
+    depends_on:
+      kong-db:
+        condition: service_healthy
+    restart: on-failure
+
+  kong:
+    image: kong:3.9
+    container_name: IPS-HL7Chile-kong
+    restart: always
+    environment:
+      <<: *kong-env
+      KONG_PROXY_LISTEN: "0.0.0.0:8000"
+      KONG_ADMIN_LISTEN: "0.0.0.0:8001"
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_ACCESS_LOG: /dev/stdout
+      KONG_PROXY_ERROR_LOG: /dev/stderr
+      KONG_ADMIN_ERROR_LOG: /dev/stderr
+      TZ: "America/Santiago"
+    ports:
+      # Puerto público (antes era HAPI directo)
+      - "8080:8000"
+      # Admin API solo accesible desde el propio host (para crear usuarios)
+      - "127.0.0.1:8001:8001"
+    depends_on:
+      kong-migrations:
+        condition: service_completed_successfully
+      repo_ips_hl7:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "kong", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Configura servicio, rutas y plugins en Kong (idempotente) y termina.
+  kong-init:
+    image: curlimages/curl:8.11.1
+    container_name: IPS-HL7Chile-kong-init
+    entrypoint: ["/bin/sh", "/kong-init.sh"]
+    environment:
+      KONG_ADMIN_URL: "http://kong:8001"
+      HAPI_UPSTREAM_URL: "http://repo_ips_hl7:8080"
+    volumes:
+      - ./kong/kong-init.sh:/kong-init.sh:ro
+    depends_on:
+      kong:
+        condition: service_healthy
+    restart: on-failure
 
 volumes:
   hapi-fhir-postgres:
+  kong-postgres:
 
 configs:
   hapi:
      file: ./hapi.application.yaml
-
