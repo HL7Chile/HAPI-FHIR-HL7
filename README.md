@@ -139,18 +139,7 @@ docker compose logs watchdog
 
 ### Que Docker arranque con Windows
 
-Primero revisa qué Docker hay instalado:
-
-```powershell
-Get-Service docker, com.docker.service -ErrorAction SilentlyContinue
-```
-
-**Docker Engine (servicio `docker`)**: basta con dejar el servicio en inicio automático. No hace falta iniciar sesión.
-
-```powershell
-Set-Service docker -StartupType Automatic
-Start-Service docker
-```
+Este stack usa imágenes Linux, así que en Windows Server corre con Docker Desktop o con Docker Engine dentro de WSL2. Para saber cuál está instalado: si existe el servicio `com.docker.service` (`Get-Service com.docker.service`), es Docker Desktop.
 
 **Docker Desktop**: Docker Desktop arranca solo cuando un usuario inicia sesión. Para que funcione después de un reinicio sin nadie conectado:
 
@@ -158,17 +147,19 @@ Start-Service docker
 2. Configurar el inicio de sesión automático del usuario que usa Docker, por ejemplo con [Sysinternals Autologon](https://learn.microsoft.com/sysinternals/downloads/autologon).
 3. Bloquear la pantalla después del inicio automático, por seguridad: con una tarea programada al iniciar sesión que ejecute `rundll32.exe user32.dll,LockWorkStation`.
 
-Si no se puede habilitar el inicio de sesión automático, conviene usar Docker Engine como servicio en vez de Docker Desktop.
+Si no se puede habilitar el inicio de sesión automático, conviene usar Docker Engine dentro de WSL2 (abajo), que no necesita sesión iniciada.
 
-**Docker Engine dentro de WSL2** (sin Docker Desktop): crea una tarea programada que, al iniciar el sistema, ejecute `wsl.exe -d <distro> -u root -- service docker start`. Por ejemplo, desde PowerShell como administrador:
+**Docker Engine dentro de WSL2** (sin Docker Desktop): crea una tarea programada que, al iniciar el sistema, inicie Docker dentro de WSL y deje WSL abierto, porque si no WSL se apaga solo al quedar sin procesos. Por ejemplo, desde PowerShell como administrador:
 
 ```powershell
-$a = New-ScheduledTaskAction -Execute "wsl.exe" -Argument "-d Ubuntu -u root -- service docker start"
+$a = New-ScheduledTaskAction -Execute "wsl.exe" -Argument "-d Ubuntu -u root -- sh -c 'service docker start; exec sleep infinity'"
 $t = New-ScheduledTaskTrigger -AtStartup
 Register-ScheduledTask -TaskName "Docker WSL" -Action $a -Trigger $t -User "<usuario>" -Password "<clave>" -RunLevel Highest
 ```
 
-(El servicio `docker` nativo de Windows Server solo corre contenedores Windows, así que no sirve para este stack, que usa imágenes Linux.)
+Reemplaza `Ubuntu` por el nombre de la distro (`wsl -l -v`) y usa el mismo usuario de Windows que instaló WSL.
+
+(El servicio `docker` nativo de Windows Server, el de Mirantis o Moby, solo corre contenedores Windows, así que no sirve para este stack.)
 
 Para comprobarlo, reinicia el servidor y, después de unos 5 minutos, ejecuta `curl.exe -i http://localhost/actuator/_health`.
 
