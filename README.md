@@ -21,7 +21,7 @@ cliente ──► nginx (puerto 80) ──► Kong (basic auth) ──► HAPI F
 
 ## Requisitos
 
-- Docker con soporte para **contenedores Linux** (Docker Desktop o Docker Engine con WSL2 en Windows Server) y Docker Compose v2 (`docker compose`).
+- **Docker Desktop** en modo contenedores Linux (en el servidor está en `D:\DockerDesktop`), con Docker Compose v2 (`docker compose`).
 - Git.
 - Puerto `80` libre en el servidor. Si IIS está instalado, puede estar usándolo.
 - Unos 4 GB de RAM libres para HAPI. La primera compilación de la imagen tarda varios minutos.
@@ -139,27 +139,25 @@ docker compose logs watchdog
 
 ### Que Docker arranque con Windows
 
-Este stack usa imágenes Linux, así que en Windows Server corre con Docker Desktop o con Docker Engine dentro de WSL2. Para saber cuál está instalado: si existe el servicio `com.docker.service` (`Get-Service com.docker.service`), es Docker Desktop.
+En el servidor está instalado **Docker Desktop** (en `D:\DockerDesktop`). Docker Desktop solo arranca cuando un usuario inicia sesión en Windows. Por eso, para que todo vuelva a levantarse después de un reinicio hay que hacer tres cosas, una sola vez:
 
-**Docker Desktop**: Docker Desktop arranca solo cuando un usuario inicia sesión. Para que funcione después de un reinicio sin nadie conectado:
+1. **Iniciar Docker Desktop con la sesión.** En Docker Desktop, entra a *Settings → General* y activa **Start Docker Desktop when you sign in to your computer**.
 
-1. En Docker Desktop, en *Settings → General*, activar **Start Docker Desktop when you sign in to your computer**.
-2. Configurar el inicio de sesión automático del usuario que usa Docker, por ejemplo con [Sysinternals Autologon](https://learn.microsoft.com/sysinternals/downloads/autologon).
-3. Bloquear la pantalla después del inicio automático, por seguridad: con una tarea programada al iniciar sesión que ejecute `rundll32.exe user32.dll,LockWorkStation`.
+2. **Iniciar sesión automáticamente en Windows** con el usuario que usa Docker (por ejemplo `FHIR_User`). Usa [Sysinternals Autologon](https://learn.microsoft.com/sysinternals/downloads/autologon), que guarda la contraseña cifrada: ejecuta `Autologon64.exe`, ingresa usuario, dominio y contraseña, y presiona *Enable*.
 
-Si no se puede habilitar el inicio de sesión automático, conviene usar Docker Engine dentro de WSL2 (abajo), que no necesita sesión iniciada.
+3. **Bloquear la pantalla** apenas inicia la sesión, para que no quede abierta. Desde PowerShell como administrador:
 
-**Docker Engine dentro de WSL2** (sin Docker Desktop): crea una tarea programada que, al iniciar el sistema, inicie Docker dentro de WSL y deje WSL abierto, porque si no WSL se apaga solo al quedar sin procesos. Por ejemplo, desde PowerShell como administrador:
+   ```powershell
+   $a = New-ScheduledTaskAction -Execute "rundll32.exe" -Argument "user32.dll,LockWorkStation"
+   $t = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\FHIR_User"
+   Register-ScheduledTask -TaskName "Bloquear tras autologon" -Action $a -Trigger $t -User "$env:USERDOMAIN\FHIR_User"
+   ```
 
-```powershell
-$a = New-ScheduledTaskAction -Execute "wsl.exe" -Argument "-d Ubuntu -u root -- sh -c 'service docker start; exec sleep infinity'"
-$t = New-ScheduledTaskTrigger -AtStartup
-Register-ScheduledTask -TaskName "Docker WSL" -Action $a -Trigger $t -User "<usuario>" -Password "<clave>" -RunLevel Highest
-```
+   El bloqueo no detiene Docker: Docker Desktop y los contenedores siguen corriendo con la pantalla bloqueada. **No cierres la sesión** (*Sign out*), porque eso sí detiene Docker Desktop. Para desconectarte de un Escritorio remoto, cierra la ventana o usa *Disconnect*.
 
-Reemplaza `Ubuntu` por el nombre de la distro (`wsl -l -v`) y usa el mismo usuario de Windows que instaló WSL.
+Cuando Docker Desktop arranca, `restart: unless-stopped` levanta los contenedores solos. No hace falta ejecutar `docker compose up`.
 
-(El servicio `docker` nativo de Windows Server, el de Mirantis o Moby, solo corre contenedores Windows, así que no sirve para este stack.)
+> **Alternativa sin sesión iniciada:** usar Docker Engine dentro de WSL2 en vez de Docker Desktop, con una tarea programada *At startup* que ejecute `wsl.exe -d Ubuntu -u root -- sh -c 'service docker start; exec sleep infinity'`. El servicio `docker` nativo de Windows Server (Mirantis o Moby) no sirve, porque solo corre contenedores Windows.
 
 Para comprobarlo, reinicia el servidor y, después de unos 5 minutos, ejecuta `curl.exe -i http://localhost/actuator/_health`.
 
